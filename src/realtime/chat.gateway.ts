@@ -22,6 +22,7 @@ import { StructuredLoggerService } from '../common/logging/structured-logger.ser
 import { MetricsService } from '../common/metrics/metrics.service';
 import { RateLimitService } from '../common/rate-limit/rate-limit.service';
 import { ackError, AckResponse, ackOk } from '../common/realtime/ack-response';
+import { RealtimeEmitterService } from '../common/realtime/realtime-emitter.service';
 import { ConversationsService } from '../conversations/conversations.service';
 import { SendMessageDto } from '../messages/dto/send-message.dto';
 import { MessagesService } from '../messages/messages.service';
@@ -86,6 +87,7 @@ export class ChatGateway
     private readonly logger: StructuredLoggerService,
     private readonly metrics: MetricsService,
     private readonly rateLimitService: RateLimitService,
+    private readonly realtimeEmitter: RealtimeEmitterService,
   ) {
     this.typingTtlMs = this.configService.getOrThrow('TYPING_TTL_MS', {
       infer: true,
@@ -142,6 +144,7 @@ export class ChatGateway
 
   afterInit(server: Server): void {
     this.server = server;
+    this.realtimeEmitter.setServer(server);
     this.startStaleSweep();
   }
 

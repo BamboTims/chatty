@@ -31,6 +31,7 @@ import { MessagesService } from '../src/messages/messages.service';
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { PresenceService } from '../src/presence/presence.service';
 import { RateLimitService } from '../src/common/rate-limit/rate-limit.service';
+import { RealtimeEmitterService } from '../src/common/realtime/realtime-emitter.service';
 import { ChatGateway } from '../src/realtime/chat.gateway';
 import { ConnectionRegistryService } from '../src/realtime/connection-registry.service';
 import { ReceiptsService } from '../src/receipts/receipts.service';
@@ -555,6 +556,14 @@ describe('Chatty transport contracts (e2e)', () => {
         { provide: SyncService, useValue: syncServiceMock },
         { provide: RateLimitService, useValue: rateLimitServiceMock },
         { provide: AuthTokenService, useValue: authTokenServiceMock },
+        {
+          provide: RealtimeEmitterService,
+          useValue: {
+            emitToRoom: jest.fn(),
+            emitToAll: jest.fn(),
+            setServer: jest.fn(),
+          },
+        },
         { provide: ConfigService, useValue: configServiceMock },
         {
           provide: ConnectionRegistryService,

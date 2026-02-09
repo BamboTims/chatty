@@ -158,6 +158,12 @@ function ensureSocket() {
     state.notifications.unshift(payload.notification);
     renderNotifications();
   });
+
+  state.socket.on('conversation:new', () => {
+    void loadConversations().catch((error) => {
+      setStatus(error.message, 'error');
+    });
+  });
 }
 
 async function emitAck(event, payload) {
