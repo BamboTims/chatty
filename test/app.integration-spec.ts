@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 
-import { INestApplication, Type } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Connection } from 'mongoose';
@@ -42,8 +42,9 @@ describeIntegration('Chatty Integration (Mongo + optional Redis)', () => {
     process.env.REDIS_ADAPTER_ENABLED = process.env.REDIS_URL
       ? 'true'
       : 'false';
-    const appModuleImport = (await import('../src/app.module')) as {
-      AppModule: Type<unknown>;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const appModuleImport = require('../src/app.module') as {
+      AppModule: unknown;
     };
     const { AppModule } = appModuleImport;
 
@@ -71,7 +72,9 @@ describeIntegration('Chatty Integration (Mongo + optional Redis)', () => {
     for (const socket of sockets) {
       socket.disconnect();
     }
-    await app.close();
+    if (app) {
+      await app.close();
+    }
   });
 
   it('persists idempotent messages, receipts, and notifications over real infrastructure', async () => {

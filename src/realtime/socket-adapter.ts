@@ -21,8 +21,17 @@ class RedisIoAdapter extends IoAdapter {
   }
 
   async connectToRedis(): Promise<void> {
-    this.pubClient = new Redis(this.redisUrl, { lazyConnect: true });
-    this.subClient = this.pubClient.duplicate();
+    this.pubClient = new Redis(this.redisUrl, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+    });
+    this.subClient = this.pubClient.duplicate({
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+    });
+
+    this.bindRedisClientHandlers(this.pubClient, 'pub');
+    this.bindRedisClientHandlers(this.subClient, 'sub');
 
     await Promise.all([this.pubClient.connect(), this.subClient.connect()]);
     this.adapterConstructor = createAdapter(this.pubClient, this.subClient);
@@ -38,6 +47,27 @@ class RedisIoAdapter extends IoAdapter {
       server.adapter(this.adapterConstructor);
     }
     return server;
+  }
+
+  override async close(server: Server): Promise<void> {
+    await super.close(server);
+    await this.disposeRedisClients();
+  }
+
+  async disposeRedisClients(): Promise<void> {
+    await Promise.allSettled([
+      this.pubClient ? this.pubClient.quit() : Promise.resolve(''),
+      this.subClient ? this.subClient.quit() : Promise.resolve(''),
+    ]);
+  }
+
+  private bindRedisClientHandlers(client: Redis, role: 'pub' | 'sub'): void {
+    client.on('error', (error) => {
+      this.logger.warn('socket_adapter.redis_error', {
+        role,
+        error: error.message,
+      });
+    });
   }
 }
 
@@ -64,6 +94,7 @@ export async function configureSocketAdapter(
     await redisAdapter.connectToRedis();
     app.useWebSocketAdapter(redisAdapter);
   } catch (error) {
+    await redisAdapter.disposeRedisClients();
     logger.warn('socket_adapter.redis_failed_fallback', {
       error: error instanceof Error ? error.message : String(error),
     });

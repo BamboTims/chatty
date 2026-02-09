@@ -29,12 +29,19 @@ export class ConnectionRegistryService implements OnModuleDestroy {
     const redisUrl = this.configService.get('REDIS_URL', { infer: true });
     if (redisUrl) {
       this.redis = new Redis(redisUrl, {
+        lazyConnect: true,
         maxRetriesPerRequest: 1,
       });
 
       this.redis.on('error', (error) => {
         this.logger.warn('connection_registry.redis_error', {
           error: error.message,
+        });
+      });
+
+      void this.redis.connect().catch((error: unknown) => {
+        this.logger.warn('connection_registry.redis_connect_failed', {
+          error: error instanceof Error ? error.message : String(error),
         });
       });
     }
@@ -116,7 +123,13 @@ export class ConnectionRegistryService implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     if (this.redis) {
-      await this.redis.quit();
+      try {
+        await this.redis.quit();
+      } catch (error) {
+        this.logger.warn('connection_registry.redis_quit_failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   }
 
@@ -127,17 +140,23 @@ export class ConnectionRegistryService implements OnModuleDestroy {
 
     const presenceKey = this.userPresenceKey(user.userId);
     const socketKey = this.socketKey(user.socketId);
-    await this.redis
-      .multi()
-      .sadd(presenceKey, user.socketId)
-      .expire(presenceKey, 120)
-      .hset(socketKey, {
-        userId: user.userId,
-        deviceId: user.deviceId,
-        lastPingAt: Date.now().toString(),
-      })
-      .expire(socketKey, 120)
-      .exec();
+    try {
+      await this.redis
+        .multi()
+        .sadd(presenceKey, user.socketId)
+        .expire(presenceKey, 120)
+        .hset(socketKey, {
+          userId: user.userId,
+          deviceId: user.deviceId,
+          lastPingAt: Date.now().toString(),
+        })
+        .expire(socketKey, 120)
+        .exec();
+    } catch (error) {
+      this.logger.warn('connection_registry.persist_register_failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private async persistUnregister(
@@ -150,7 +169,17 @@ export class ConnectionRegistryService implements OnModuleDestroy {
 
     const presenceKey = this.userPresenceKey(userId);
     const socketKey = this.socketKey(socketId);
-    await this.redis.multi().srem(presenceKey, socketId).del(socketKey).exec();
+    try {
+      await this.redis
+        .multi()
+        .srem(presenceKey, socketId)
+        .del(socketKey)
+        .exec();
+    } catch (error) {
+      this.logger.warn('connection_registry.persist_unregister_failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private async persistPing(socketId: string, userId: string): Promise<void> {
@@ -160,14 +189,20 @@ export class ConnectionRegistryService implements OnModuleDestroy {
 
     const socketKey = this.socketKey(socketId);
     const presenceKey = this.userPresenceKey(userId);
-    await this.redis
-      .multi()
-      .hset(socketKey, {
-        lastPingAt: Date.now().toString(),
-      })
-      .expire(socketKey, 120)
-      .expire(presenceKey, 120)
-      .exec();
+    try {
+      await this.redis
+        .multi()
+        .hset(socketKey, {
+          lastPingAt: Date.now().toString(),
+        })
+        .expire(socketKey, 120)
+        .expire(presenceKey, 120)
+        .exec();
+    } catch (error) {
+      this.logger.warn('connection_registry.persist_ping_failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private userPresenceKey(userId: string): string {
