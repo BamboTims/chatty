@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm test --runInBand
+      - run: pnpm test:e2e --runInBand
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+      - run: docker compose -f docker-compose.integration.yml up -d
+      - run: bash ./scripts/init-mongo-replica.sh
+      - run: pnpm test:integration --runInBand
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/chatty_integration?replicaSet=rs0
+          REDIS_URL: redis://127.0.0.1:6379
+          REDIS_ADAPTER_ENABLED: "true"
+          JWT_SECRET: ci-integration-secret
+          JWT_EXPIRES_IN: 1h
+      - if: always()
+        run: docker compose -f docker-compose.integration.yml down
